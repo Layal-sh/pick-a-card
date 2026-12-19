@@ -79,6 +79,9 @@ header{text-align:center}
 .moonrow{display:flex;justify-content:center;gap:10px;color:var(--gold);opacity:.85}
 .moonrow svg{width:12px;height:12px}
 h1{font:700 clamp(26px,8vw,36px)/1.05 "Cinzel Decorative",serif;margin:6px 0 2px;background:linear-gradient(180deg,var(--gold2),var(--gold) 60%,#c8963a);-webkit-background-clip:text;background-clip:text;color:transparent;filter:drop-shadow(0 0 14px rgba(242,201,107,.35))}
+.snd{position:absolute;top:calc(10px + env(safe-area-inset-top));right:12px;width:44px;height:44px;border-radius:50%;border:1px solid rgba(242,201,107,.35);background:rgba(255,255,255,.04);color:var(--gold2);display:grid;place-items:center;z-index:3}
+.snd svg{width:20px;height:20px}
+.snd .off{display:none}.snd[aria-pressed=false] .on{display:none}.snd[aria-pressed=false] .off{display:block}.snd[aria-pressed=false]{color:var(--soft);opacity:.75}
 .suits{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 0;justify-content:center}
 .suits::-webkit-scrollbar{display:none}
 .chip{flex:none;display:flex;align-items:center;gap:5px;min-height:36px;padding:0 11px 0 8px;border-radius:99px;border:1px solid rgba(242,201,107,.25);background:rgba(255,255,255,.04);font-weight:700;font-size:13px;color:var(--soft);transition:.2s}
@@ -87,6 +90,7 @@ h1{font:700 clamp(26px,8vw,36px)/1.05 "Cinzel Decorative",serif;margin:6px 0 2px
 .chip[aria-pressed=false] svg{opacity:.45}
 </style>
 <div class="app">
+<button class="snd" id="snd" aria-pressed="true" aria-label="Sound effects"><svg class="on" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></svg><svg class="off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9v6h4l5 4V5L8 9z" fill="currentColor"/><path d="M17 9l5 6M22 9l-5 6"/></svg></button>
 <header>
 <div class="moonrow" id="moons"></div>
 <h1>Pick a Card</h1>
@@ -329,6 +333,30 @@ function stepFx(){
   if(parts.length)requestAnimationFrame(stepFx);else{fxOn=false;fc.clearRect(0,0,w,h)}
 }
 
+
+// ---- sound effects (made in the browser, no files) ----
+const SND={on:true,ctx:null,master:null};
+try{SND.on=localStorage.getItem("pickacard-sound")!=="off"}catch(e){}
+function ac(){
+  if(!SND.ctx){const C=window.AudioContext||window.webkitAudioContext;if(!C)return null;SND.ctx=new C();SND.master=SND.ctx.createGain();SND.master.gain.value=.55;SND.master.connect(SND.ctx.destination)}
+  if(SND.ctx.state==="suspended")SND.ctx.resume();
+  return SND.ctx;
+}
+function tone(f,t0,dur,vol,type){const c=SND.ctx,o=c.createOscillator(),g=c.createGain();o.type=type||"sine";o.frequency.value=f;
+  g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+.012);g.gain.exponentialRampToValueAtTime(.0001,t0+dur);o.connect(g);g.connect(SND.master);o.start(t0);o.stop(t0+dur+.05)}
+function noise(t0,dur,vol,f1,f2,q){const c=SND.ctx,len=Math.ceil(c.sampleRate*dur),b=c.createBuffer(1,len,c.sampleRate),d=b.getChannelData(0);
+  for(let i=0;i<len;i++)d[i]=Math.random()*2-1;const src=c.createBufferSource();src.buffer=b;
+  const bp=c.createBiquadFilter();bp.type="bandpass";bp.Q.value=q||1.2;bp.frequency.setValueAtTime(f1,t0);bp.frequency.exponentialRampToValueAtTime(f2,t0+dur);
+  const g=c.createGain();g.gain.setValueAtTime(0,t0);g.gain.linearRampToValueAtTime(vol,t0+dur*.3);g.gain.exponentialRampToValueAtTime(.0001,t0+dur);
+  src.connect(bp);bp.connect(g);g.connect(SND.master);src.start(t0);src.stop(t0+dur+.02)}
+const sfx={
+  play(){if(!SND.on||!ac())return;const t=SND.ctx.currentTime;[523.25,659.25,783.99,1046.5,1318.5,1568].forEach((f,i)=>{tone(f,t+i*.07,1.1,.16);tone(f*2,t+i*.07,.5,.04)});noise(t,1.2,.06,2000,9000,.7)},
+  shuffle(){if(!SND.on||!ac())return;const t=SND.ctx.currentTime;[0,.12,.24].forEach((d,i)=>noise(t+d,.16,.35,1200+i*300,4200,1.4))},
+  flip(){if(!SND.on||!ac())return;const t=SND.ctx.currentTime;noise(t,.38,.3,500,3500,.9)},
+  reveal(){if(!SND.on||!ac())return;const t=SND.ctx.currentTime;[1046.5,1318.5,1568,2093].forEach((f,i)=>{tone(f,t+i*.06,1.4,.13);tone(f*1.5,t+i*.06+.02,.6,.035,"triangle")});
+    for(let i=0;i<7;i++)tone(2600+Math.random()*2400,t+.25+Math.random()*.6,.25,.03)}
+};
+function setSnd(on){SND.on=on;$("snd").setAttribute("aria-pressed",on);try{localStorage.setItem("pickacard-sound",on?"on":"off")}catch(e){}}
 let S;
 function load(d){
   let saved={};try{saved=JSON.parse(localStorage.getItem(KEY)||"{}")}catch(e){}
@@ -367,11 +395,11 @@ function draw(){
   d.classList.remove("up");
   setTimeout(()=>{
     d.hidden=true;
-    $("deck").classList.remove("shuffle");void $("deck").offsetWidth;$("deck").classList.add("shuffle");
+    $("deck").classList.remove("shuffle");void $("deck").offsetWidth;$("deck").classList.add("shuffle");sfx.shuffle();
     setTimeout(()=>{
       S.cur=c.id;S.seen.push(c.id);
       renderFace();d.hidden=false;void d.offsetWidth;
-      requestAnimationFrame(()=>{d.classList.add("up");setTimeout(()=>{burst(SUITS[c.s].hex);busy=false},420)});
+      requestAnimationFrame(()=>{d.classList.add("up");sfx.flip();setTimeout(()=>{burst(SUITS[c.s].hex);sfx.reveal();busy=false},420)});
       try{navigator.vibrate&&navigator.vibrate(18)}catch(e){}
       renderCount();save();
     },600);
@@ -382,7 +410,9 @@ function start(d){
   $("peek").innerHTML=[0,1,2].map(()=>`<div class="back">${BACKART}</div>`).join("");
   ["r1","r2","r3"].forEach((id,i)=>$(id).innerHTML=[ICON.bolt,ICON.cup,ICON.sun][i]);
   $("play").classList.add("ready");
-  $("play").onclick=()=>{document.body.classList.remove("intro");$("intro").classList.add("gone");setTimeout(()=>{$("intro").hidden=true;$("tap").focus({preventScroll:true})},750);burstAt()};
+  $("play").onclick=()=>{sfx.play();document.body.classList.remove("intro");$("intro").classList.add("gone");setTimeout(()=>{$("intro").hidden=true;$("tap").focus({preventScroll:true})},750);burstAt()};
+  setSnd(SND.on);
+  $("snd").onclick=()=>{setSnd(!SND.on);if(SND.on){ac();sfx.reveal()}};
   $("tap").onclick=draw;
   $("suits").onclick=e=>{const b=e.target.closest("[data-s]");if(!b)return;const i=+b.dataset.s;
     if(S.suits.includes(i)){if(S.suits.length>1)S.suits=S.suits.filter(x=>x!==i)}else S.suits.push(i);
